@@ -1,0 +1,141 @@
+"""Question answering over the Kubernetes docs, with sources."""
+import json
+import os
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+DOCS = Path("data/website/content/en/docs/concepts")
+DB = os.getenv("DATABASE_URL", "postgresql://rag:rag@localhost:5433/rag")
+MODEL = "BAAI/bge-small-en-v1.5"
+CHUNK_CHARS = 1500
+
+
+def page_url(rel: str) -> str:
+    """Map a path under docs/concepts to its kubernetes.io page."""
+    path = rel.replace("\\", "/").removesuffix(".md").removesuffix("_index").rstrip("/")
+    return "https://kubernetes.io/docs/concepts/" + (path + "/" if path else "")
+
+
+def chunk(markdown: str, limit: int = CHUNK_CHARS) -> list[str]:
+    """Split on headings, then pack paragraphs up to `limit` characters.
+
+    A single paragraph longer than the limit is kept whole.
+    """
+    title = ""
+    front = re.match(r"---\n(.*?)\n---\n", markdown, re.S)
+    if front:
+        found = re.search(r"^title:\s*(.+)$", front[1], re.M)
+        title = found[1].strip().strip("\"'") if found else ""
+        markdown = markdown[front.end():]
+    markdown = re.sub(r"<!--.*?-->", "", markdown, flags=re.S)
+
+    chunks = []
+    for section in re.split(r"(?m)^(?=#{1,4} )", markdown):
+        current = ""
+        for para in re.split(r"\n\s*\n", section.strip()):
+            if current and len(current) + len(para) > limit:
+                chunks.append(current)
+                current = ""
+            current = f"{current}\n\n{para}".strip()
+        if current:
+            chunks.append(current)
+    return [f"{title}\n\n{c}".strip() for c in chunks]
+
+
+def embed(texts: list[str], query: bool = False) -> list[str]:
+    """Return pgvector literals for the texts."""
+    from fastembed import TextEmbedding
+
+    global _model
+    if "_model" not in globals():
+        _model = TextEmbedding(MODEL)
+    vectors = _model.query_embed(texts) if query else _model.embed(texts)
+    return [json.dumps(v.tolist()) for v in vectors]
+
+
+def connect():
+    import psycopg
+
+    return psycopg.connect(DB)
+
+
+def ingest() -> None:
+    rows = []
+    for file in sorted(DOCS.rglob("*.md")):
+        url = page_url(str(file.relative_to(DOCS)))
+        rows += [(url, text) for text in chunk(file.read_text(encoding="utf-8"))]
+    if not rows:
+        sys.exit(f"No docs found in {DOCS}. See the README.")
+    vectors = embed([text for _, text in rows])
+    with connect() as db, db.cursor() as cur:
+        cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        cur.execute("DROP TABLE IF EXISTS chunks")
+        cur.execute("CREATE TABLE chunks (id serial, url text, body text, embedding vector(384))")
+        cur.executemany(
+            "INSERT INTO chunks (url, body, embedding) VALUES (%s, %s, %s::vector)",
+            [(url, text, vector) for (url, text), vector in zip(rows, vectors)],
+        )
+    print(f"Stored {len(rows)} chunks")
+
+
+def search(question: str, k: int = 5) -> list[tuple[str, str]]:
+    # Exact search is fast enough for a few thousand chunks, so there is no index.
+    with connect() as db:
+        return db.execute(
+            "SELECT url, body FROM chunks ORDER BY embedding <=> %s::vector LIMIT %s",
+            (embed([question], query=True)[0], k),
+        ).fetchall()
+
+
+def answer(question: str) -> str:
+    """Answer from the retrieved passages. Without LLM_URL, show the passages."""
+    hits = search(question)
+    sources = "\n".join(f"[{i}] {url}" for i, (url, _) in enumerate(hits, 1))
+    passages = "\n\n".join(f"[{i}] {body}" for i, (_, body) in enumerate(hits, 1))
+    if not os.getenv("LLM_URL"):
+        return f"{passages}\n\nSources:\n{sources}"
+    payload = {
+        "model": os.environ["LLM_MODEL"],
+        "messages": [
+            {"role": "system", "content": "Answer only from the numbered passages and cite them "
+             "like [1]. If they do not contain the answer, say you don't know."},
+            {"role": "user", "content": f"{passages}\n\nQuestion: {question}"},
+        ],
+    }
+    request = urllib.request.Request(
+        os.environ["LLM_URL"],
+        json.dumps(payload).encode(),
+        {"Content-Type": "application/json", "Authorization": f"Bearer {os.getenv('LLM_KEY', '')}"},
+    )
+    with urllib.request.urlopen(request, timeout=120) as response:
+        text = json.load(response)["choices"][0]["message"]["content"]
+    return f"{text}\n\nSources:\n{sources}"
+
+
+def is_hit(results: list[tuple[str, str]], url: str, contains: str) -> bool:
+    """True if a result is from the right page and holds the expected phrase."""
+    want = " ".join(contains.split()).lower()
+    return any(u == url and want in " ".join(body.split()).lower() for u, body in results)
+
+
+def evaluate(path: str = "eval/questions.jsonl", k: int = 5) -> None:
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    cases = [json.loads(line) for line in lines if line.strip()]
+    misses = [c["q"] for c in cases if not is_hit(search(c["q"], k), c["url"], c["contains"])]
+    print(f"hit rate@{k}: {(len(cases) - len(misses)) / len(cases):.0%} ({len(cases)} questions)")
+    for question in misses:
+        print("  miss:", question)
+
+
+if __name__ == "__main__":
+    command, *args = sys.argv[1:] or ["help"]
+    if command == "ingest":
+        ingest()
+    elif command == "ask" and args:
+        print(answer(" ".join(args)))
+    elif command == "eval":
+        evaluate(*args[:1])
+    else:
+        sys.exit('usage: python rag.py ingest | ask "question" | eval')

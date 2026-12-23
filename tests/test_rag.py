@@ -12,10 +12,15 @@ class ChunkTests(unittest.TestCase):
         chunks = chunk("a" * 60 + "\n\n" + "b" * 60, limit=100)
         self.assertEqual(chunks, ["a" * 60, "b" * 60])
 
-
     def test_code_blocks_are_not_split(self):
         code = "```bash\n# install\n\nkubectl apply -f x\n```"
-        self.assertEqual(chunk(code, limit=10), [code])
+        self.assertEqual(chunk(code), [code])
+
+    def test_oversized_blocks_are_cut_and_stay_fenced(self):
+        code = "```\n" + "\n".join(["x" * 40] * 4) + "\n```"
+        chunks = chunk(code, limit=100)
+        self.assertEqual(len(chunks), 2)
+        self.assertTrue(all(c.startswith("```") and c.endswith("```") for c in chunks))
 
 
 class UrlTests(unittest.TestCase):

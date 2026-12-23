@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+import textwrap
 import urllib.request
 from pathlib import Path
 
@@ -39,10 +40,30 @@ def blocks(markdown: str):
         yield "\n".join(lines)
 
 
+def split_block(block: str, limit: int) -> list[str]:
+    """Cut a block longer than `limit` between lines, keeping code fenced."""
+    if len(block) <= limit:
+        return [block]
+    lines = block.split("\n")
+    opener = closer = ""
+    fence = re.match(r"\s*(`{3,}|~{3,})", lines[0])
+    if fence:
+        opener, closer = lines[0] + "\n", "\n" + fence[1]
+        lines = lines[1:-1]
+    pieces, current = [], ""
+    for line in lines:
+        for part in textwrap.wrap(line, limit) if len(line) > limit else [line]:
+            if current and len(current) + len(part) >= limit:
+                pieces.append(current)
+                current = ""
+            current = f"{current}\n{part}" if current else part
+    if current:
+        pieces.append(current)
+    return [f"{opener}{p}{closer}" for p in pieces]
+
+
 def chunk(markdown: str, limit: int = CHUNK_CHARS) -> list[str]:
     """Start a new chunk at each heading, or when the next block would pass `limit`.
-
-    A single block longer than the limit is kept whole.
     """
     title = ""
     front = re.match(r"---\n(.*?)\n---\n", markdown, re.S)
@@ -53,7 +74,7 @@ def chunk(markdown: str, limit: int = CHUNK_CHARS) -> list[str]:
     markdown = re.sub(r"<!--.*?-->", "", markdown, flags=re.S)
 
     chunks, current = [], ""
-    for block in blocks(markdown):
+    for block in (p for b in blocks(markdown) for p in split_block(b, limit)):
         heading = re.match(r"#{1,4} ", block)
         if current and (heading or len(current) + len(block) > limit):
             chunks.append(current)

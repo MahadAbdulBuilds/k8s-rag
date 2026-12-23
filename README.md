@@ -1,27 +1,83 @@
 # k8s-rag
 
-Ask a question about Kubernetes and get an answer taken from the official docs, with links to the pages it came from.
+Ask a Kubernetes question in your own words, get the parts of the official docs that answer it, with a link to each page. If you connect a chat model, it writes an answer from those parts and cites them.
 
-This is the first version: plain vector search over the Concepts section. Keyword search, a re-ranker and different chunk sizes come next, each scored against the same questions.
+## Why I'm building it
 
-## Results
+I come at this from DevOps, and I'm moving toward AI engineering. I wanted a first project where I already know the subject, so I can tell when the system is wrong.
 
-I wrote 50 questions, each with a phrase that answers it, and checked whether the top five chunks contain that phrase.
+The method is called retrieval augmented generation (RAG): find the relevant text first, then let a model answer from it. A chat demo that looks right is easy to make. What I care about here is measuring whether the search finds the right text, changing one thing at a time, and seeing whether the number moves. If the passage with the answer is never retrieved, no model can answer from it, so search comes first.
+
+This is the first of five projects that build toward an ops assistant. The later ones add evaluation, an agent, self-hosted serving and a fine-tuned model.
+
+## Where it stands
+
+I wrote 50 questions. Each one has the page that answers it and a phrase from that page. A question counts as a pass if one of the top five chunks comes from that page and contains the phrase.
 
 | Version | Right passage in top 5 | Right page in top 5 |
 |---|---|---|
 | Vector search, 1,500 character chunks | 44% (22/50) | 56% (28/50) |
 
-That is a weak start. The questions avoid the docs' own wording on purpose, so "How do I run an agent on every node?" has to find DaemonSet without naming it. One flaw I already know about: a `#` comment inside a code block is treated as a heading, which cuts some examples in two.
+It misses more than it hits. This is the baseline, and I'm leaving it in the table so later changes have something honest to be compared with.
 
-Measured on 3,012 chunks from `kubernetes/website` at commit `1f2ee10`. Run it with `python rag.py eval`.
+Written answers are coded but I haven't tried them with a model yet.
 
 ## How it works
 
-1. Each docs page is split at its headings into chunks of about 1,500 characters.
-2. `bge-small-en-v1.5` turns each chunk into a vector, on the CPU.
-3. The vectors go into Postgres with pgvector.
-4. A question gets the five closest chunks. If you point it at a chat model, the model answers from those chunks and cites them. If not, you see the chunks themselves.
+1. Each docs page is split at its headings, and long sections are split again between paragraphs, aiming for 1,500 characters. The page title goes at the top of each chunk.
+2. `bge-small-en-v1.5` turns each chunk into a vector.
+3. The vectors are stored in Postgres with the pgvector extension.
+4. Your question is turned into a vector too, and the five closest chunks come back.
+
+That gives 3,012 chunks from the Concepts section of the docs.
+
+## Choices, and what I passed over
+
+**Kubernetes docs, Concepts section only.** It's public, licensed for reuse, and I can judge the answers. I left out the tasks and reference sections to keep the first version small. Some questions may be answered better there.
+
+**Postgres with pgvector, instead of a dedicated vector database such as Qdrant.** It's one container and plain SQL, and Postgres also has full-text search, which I want for the keyword half of hybrid search. Qdrant would be a reasonable choice too; I haven't benchmarked them.
+
+**A small embedding model on the CPU, instead of a paid embedding API.** It costs nothing, needs no key and keeps the project runnable by anyone. I haven't compared it with other models.
+
+**No RAG framework.** The whole pipeline is one short Python file, and I can see what every step does. A framework would save code and hide the parts I'm trying to learn.
+
+**No vector index.** At about 3,000 rows, comparing against every row is fast enough and gives exact results.
+
+**Scoring by phrase, not by chunk ID.** Chunk IDs change every time I change the chunk size. A phrase from the page stays the same, so old and new scores can be compared. The catch is that it's strict: a chunk that answers in different words counts as a miss.
+
+**1,500 characters** was a starting guess. I haven't tested other sizes yet.
+
+## What went well
+
+The pipeline runs end to end, and the test set is checked: every expected phrase exists on its page, so a miss is a search failure and not a typo in the test.
+
+## What went wrong
+
+**Docker wouldn't start.** Docker Desktop stopped on an error about a leftover socket file, and the start command just hung. The backend log pointed to it. Renaming Docker's `run` folder fixed it.
+
+**Plain questions miss.** "How do I run an agent on every node?" should find DaemonSet. The top results were about device plugins and logging agents. "Where should API tokens and passwords be kept?" should find Secrets, and it went to the authentication pages because they say "token" a lot.
+
+**Code examples get cut in half.** A `#` comment inside a code block looks like a Markdown heading to my splitter. 60 chunks have an unclosed code fence.
+
+**The chunks are uneven.** The median is 759 characters, 235 chunks are under 200, and the longest is 12,177 because a single huge paragraph is never split. 29 chunks are longer than the model's 512 token limit, so the end of each is ignored when it's embedded.
+
+**Template tags are still in the text.** The docs are built with Hugo, and tags like `{{< glossary_tooltip >}}` are stored as they are. Sometimes the word a reader would see is buried inside the tag.
+
+I don't know yet how much each of these costs. That's what the next runs are for.
+
+## What's next
+
+Each item gets its own run against the same 50 questions:
+
+1. Fix the splitter: leave code blocks whole, split oversized paragraphs, merge tiny chunks.
+2. Turn Hugo tags into the text they display.
+3. Add keyword search alongside vector search.
+4. Add a re-ranker over the top 20 or so.
+5. Try other chunk sizes and another embedding model.
+
+After that: an API in front of it, and written answers checked against their sources.
+
+One limit of the test itself: 50 questions written by one person is small, and a change of one or two answers could be noise.
 
 ## Run it
 
@@ -34,7 +90,10 @@ pip install -r requirements.txt
 docker compose up -d
 python rag.py ingest
 python rag.py ask "What is a StatefulSet for?"
+python rag.py eval
 ```
+
+The scores above used docs commit `1f2ee10`. A newer copy of the docs can give slightly different numbers.
 
 For written answers, set `LLM_URL` (any OpenAI-style chat completions endpoint), `LLM_MODEL` and, if it needs one, `LLM_KEY`.
 

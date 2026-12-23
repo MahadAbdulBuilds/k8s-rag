@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+import textwrap
 import urllib.request
 from pathlib import Path
 
@@ -10,6 +11,7 @@ DOCS = Path("data/website/content/en/docs/concepts")
 DB = os.getenv("DATABASE_URL", "postgresql://rag:rag@localhost:5433/rag")
 MODEL = "BAAI/bge-small-en-v1.5"
 CHUNK_CHARS = 1500
+MIN_CHARS = 200
 
 
 def page_url(rel: str) -> str:
@@ -18,10 +20,58 @@ def page_url(rel: str) -> str:
     return "https://kubernetes.io/docs/concepts/" + (path + "/" if path else "")
 
 
-def chunk(markdown: str, limit: int = CHUNK_CHARS) -> list[str]:
-    """Split on headings, then pack paragraphs up to `limit` characters.
+def blocks(markdown: str):
+    """Yield paragraphs, headings and fenced code blocks. A code block is never cut here."""
+    lines, fence = [], None
+    for line in markdown.split("\n"):
+        mark = re.match(r"\s*(`{3,}|~{3,})", line)
+        if fence:
+            lines.append(line)
+            if mark and mark[1].startswith(fence) and line.strip() == mark[1]:
+                fence = None
+                yield "\n".join(lines)
+                lines = []
+            continue
+        if mark:
+            fence = mark[1]
+            if lines:
+                yield "\n".join(lines)
+            lines = []
+        elif not line.strip() or re.match(r"#{1,4} ", line):
+            if lines:
+                yield "\n".join(lines)
+            lines = []
+            if not line.strip():
+                continue
+        lines.append(line)
+    if lines:
+        yield "\n".join(lines)
 
-    A single paragraph longer than the limit is kept whole.
+
+def split_block(block: str, limit: int) -> list[str]:
+    """Cut a block longer than `limit` between lines, keeping code fenced."""
+    if len(block) <= limit:
+        return [block]
+    lines = block.split("\n")
+    opener = closer = ""
+    fence = re.match(r"\s*(`{3,}|~{3,})", lines[0])
+    if fence:
+        opener, closer = lines[0] + "\n", "\n" + fence[1]
+        lines = lines[1:-1]
+    pieces, current = [], ""
+    for line in lines:
+        for part in textwrap.wrap(line, limit) if len(line) > limit else [line]:
+            if current and len(current) + len(part) >= limit:
+                pieces.append(current)
+                current = ""
+            current = f"{current}\n{part}" if current else part
+    if current:
+        pieces.append(current)
+    return [f"{opener}{p}{closer}" for p in pieces]
+
+
+def chunk(markdown: str, limit: int = CHUNK_CHARS, min_chars: int = MIN_CHARS) -> list[str]:
+    """Start a new chunk at each heading, or when the next block would pass `limit`.
     """
     title = ""
     front = re.match(r"---\n(.*?)\n---\n", markdown, re.S)
@@ -31,16 +81,25 @@ def chunk(markdown: str, limit: int = CHUNK_CHARS) -> list[str]:
         markdown = markdown[front.end():]
     markdown = re.sub(r"<!--.*?-->", "", markdown, flags=re.S)
 
-    chunks = []
-    for section in re.split(r"(?m)^(?=#{1,4} )", markdown):
-        current = ""
-        for para in re.split(r"\n\s*\n", section.strip()):
-            if current and len(current) + len(para) > limit:
-                chunks.append(current)
-                current = ""
-            current = f"{current}\n\n{para}".strip()
-        if current:
+    chunks, current = [], ""
+    for block in (p for b in blocks(markdown) for p in split_block(b, limit)):
+        heading = re.match(r"#{1,4} ", block)
+        if current and (heading or len(current) + len(block) > limit):
             chunks.append(current)
+            current = ""
+        current = f"{current}\n\n{block}".strip("\n")
+    if current:
+        chunks.append(current)
+
+    # A lone heading or one-liner says little on its own, so join it to a neighbour if it fits.
+    merged = []
+    for c in chunks:
+        small = merged and min(len(merged[-1]), len(c)) < min_chars
+        if small and len(merged[-1]) + len(c) + 2 <= limit:
+            merged[-1] += "\n\n" + c
+        else:
+            merged.append(c)
+    chunks = merged
     return [f"{title}\n\n{c}".strip() for c in chunks]
 
 

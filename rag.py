@@ -25,10 +25,17 @@ def blocks(markdown: str):
     for line in markdown.split("\n"):
         mark = re.match(r"\s*(`{3,}|~{3,})", line)
         if fence:
+            lines.append(line)
             if mark and mark[1].startswith(fence) and line.strip() == mark[1]:
                 fence = None
-        elif mark:
+                yield "\n".join(lines)
+                lines = []
+            continue
+        if mark:
             fence = mark[1]
+            if lines:
+                yield "\n".join(lines)
+            lines = []
         elif not line.strip() or re.match(r"#{1,4} ", line):
             if lines:
                 yield "\n".join(lines)

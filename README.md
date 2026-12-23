@@ -17,19 +17,20 @@ I wrote 50 questions. Each one has the page that answers it and a phrase from th
 | Version | Right passage in top 5 | Right page in top 5 |
 |---|---|---|
 | Vector search, 1,500 character chunks | 44% (22/50) | 56% (28/50) |
+| Same, with the splitter fixed | 44% (22/50) | 58% (29/50) |
 
-It misses more than it hits. This is the baseline, and I'm leaving it in the table so later changes have something honest to be compared with.
+It misses more than it hits. The first row is the baseline, and it stays in the table so later changes have something honest to be compared with.
 
 Written answers are coded but I haven't tried them with a model yet.
 
 ## How it works
 
-1. Each docs page is split at its headings, and long sections are split again between paragraphs, aiming for 1,500 characters. The page title goes at the top of each chunk.
+1. Each docs page is split at its headings, and long sections are split again between paragraphs, up to 1,500 characters. Code blocks stay whole unless one is longer than that, and very small pieces are joined to a neighbour. The page title goes at the top of each chunk.
 2. `bge-small-en-v1.5` turns each chunk into a vector.
 3. The vectors are stored in Postgres with the pgvector extension.
 4. Your question is turned into a vector too, and the five closest chunks come back.
 
-That gives 3,012 chunks from the Concepts section of the docs.
+That gives 2,794 chunks from the Concepts section of the docs.
 
 ## Choices, and what I passed over
 
@@ -57,23 +58,55 @@ The pipeline runs end to end, and the test set is checked: every expected phrase
 
 **Plain questions miss.** "How do I run an agent on every node?" should find DaemonSet. The top results were about device plugins and logging agents. "Where should API tokens and passwords be kept?" should find Secrets, and it went to the authentication pages because they say "token" a lot.
 
-**Code examples get cut in half.** A `#` comment inside a code block looks like a Markdown heading to my splitter. 60 chunks have an unclosed code fence.
-
-**The chunks are uneven.** The median is 759 characters, 235 chunks are under 200, and the longest is 12,177 because a single huge paragraph is never split. 29 chunks are longer than the model's 512 token limit, so the end of each is ignored when it's embedded.
+**The splitter was breaking the text.** Fixed, and written up below.
 
 **Template tags are still in the text.** The docs are built with Hugo, and tags like `{{< glossary_tooltip >}}` are stored as they are. Sometimes the word a reader would see is buried inside the tag.
 
-I don't know yet how much each of these costs. That's what the next runs are for.
+## Fixing the splitter
+
+### What was wrong
+
+I looked at the chunks themselves after the first score, and found three problems:
+
+- A `#` comment inside a code block looks like a Markdown heading, so examples were cut apart. 60 chunks had an unclosed code fence.
+- A single huge paragraph or block was never split. The longest chunk was 12,177 characters. The embedding model reads 512 tokens, so anything past that was invisible to search.
+- 235 chunks were under 200 characters, often a heading with nothing under it.
+
+### Why fix this first
+
+Everything later works on these chunks. A re-ranker can't rescue a command that was cut in half, and a model answering from half an example can give a wrong command with a real link next to it. It also had to come before testing chunk sizes, because the size setting wasn't being respected.
+
+### How
+
+One change at a time, scored after each:
+
+| Step | Chunks | Longest | Unclosed code fences | Right passage | Right page |
+|---|---|---|---|---|---|
+| Before | 3,012 | 12,177 | 60 | 22/50 | 28/50 |
+| Treat code blocks as one unit | 2,953 | 12,177 | 0 | 22/50 | 30/50 |
+| Cut anything over the limit between lines | 3,002 | 1,557 | 9 | 22/50 | 30/50 |
+| Handle code that follows text with no blank line | 3,002 | 1,557 | 0 | 22/50 | 30/50 |
+| Merge tiny chunks into a neighbour | 2,794 | 1,557 | 0 | 22/50 | 29/50 |
+
+The second step brought 9 cut code blocks back. My first version only recognised a code block that started its own paragraph, and counting the unclosed fences after each run is what caught it.
+
+A chunk can run slightly past 1,500 because the page title is added on top.
+
+### What it changed
+
+The passage score did not move. The same 22 questions pass. I expected some gain, and there wasn't one.
+
+I'm keeping the fix anyway: the chunks are now whole and close to the size I set, which the later experiments depend on. But the splitter was not why plain questions miss. 24 chunks are also still over 512 tokens, because tables and code use more tokens per character than prose.
+
 
 ## What's next
 
 Each item gets its own run against the same 50 questions:
 
-1. Fix the splitter: leave code blocks whole, split oversized paragraphs, merge tiny chunks.
-2. Turn Hugo tags into the text they display.
-3. Add keyword search alongside vector search.
-4. Add a re-ranker over the top 20 or so.
-5. Try other chunk sizes and another embedding model.
+1. Turn Hugo tags into the text they display.
+2. Add keyword search alongside vector search.
+3. Add a re-ranker over the top 20 or so.
+4. Try other chunk sizes and another embedding model, sized in tokens rather than characters.
 
 After that: an API in front of it, and written answers checked against their sources.
 

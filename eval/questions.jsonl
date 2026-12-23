@@ -1,0 +1,50 @@
+{"q": "What is the smallest thing I can deploy in Kubernetes?", "url": "https://kubernetes.io/docs/concepts/workloads/pods/", "contains": "smallest deployable units of computing"}
+{"q": "Which containers run to completion before my application containers start?", "url": "https://kubernetes.io/docs/concepts/workloads/pods/init-containers/", "contains": "run before app containers"}
+{"q": "How can I ship logs from my app without changing its code?", "url": "https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/", "contains": "without directly altering the primary application code"}
+{"q": "How do I troubleshoot inside a Pod that is already running?", "url": "https://kubernetes.io/docs/concepts/workloads/pods/ephemeral-containers/", "contains": "to accomplish user-initiated actions such as troubleshooting"}
+{"q": "Which phase does a Pod begin its life in?", "url": "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/", "contains": "starting in the `Pending`"}
+{"q": "What happens if a container fails its health check?", "url": "https://kubernetes.io/docs/concepts/workloads/pods/probes/", "contains": "restart unhealthy containers or stop sending traffic"}
+{"q": "Why does Kubernetes put Pods into quality of service classes?", "url": "https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/", "contains": "which Pods to evict"}
+{"q": "What does a Deployment do when I change the desired state?", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/", "contains": "actual state to the desired state at a controlled rate"}
+{"q": "What is a ReplicaSet for?", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/", "contains": "maintain a stable set of replica Pods"}
+{"q": "How do I run an agent on every node?", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/", "contains": "all (or some) Nodes run a copy of a Pod"}
+{"q": "What should I use for a one-off task that has to finish successfully?", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/job/", "contains": "continue to retry execution of the Pods"}
+{"q": "How do I schedule a nightly backup?", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/", "contains": "regular scheduled actions such as backups"}
+{"q": "How can my workload grow automatically when traffic rises?", "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/", "contains": "automatically scaling capacity to match demand"}
+{"q": "Why do I need a Service if Pods already have IP addresses?", "url": "https://kubernetes.io/docs/concepts/services-networking/service/", "contains": "you don't know how many of those Pods"}
+{"q": "Is the Ingress API still being developed?", "url": "https://kubernetes.io/docs/concepts/services-networking/ingress/", "contains": "The Ingress API has been frozen"}
+{"q": "How can I restrict which Pods talk to each other at the IP and port level?", "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/", "contains": "control traffic flow at the IP address or port level"}
+{"q": "How do containers find Services by name?", "url": "https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/", "contains": "DNS records for Services and Pods"}
+{"q": "What keeps track of the network endpoints behind a Service?", "url": "https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/", "contains": "references to a set of network endpoints"}
+{"q": "What is the role-oriented API for routing traffic into a cluster?", "url": "https://kubernetes.io/docs/concepts/services-networking/gateway/", "contains": "role-oriented"}
+{"q": "How do two containers in one Pod share files?", "url": "https://kubernetes.io/docs/concepts/storage/volumes/", "contains": "sharing a filesystem between two different containers"}
+{"q": "What separates how storage is provided from how it is used?", "url": "https://kubernetes.io/docs/concepts/storage/persistent-volumes/", "contains": "abstracts details of how storage is provided from how it is consumed"}
+{"q": "How do administrators offer different tiers of storage?", "url": "https://kubernetes.io/docs/concepts/storage/storage-classes/", "contains": "describe the _classes_ of storage they offer"}
+{"q": "What should I use for scratch space such as a cache that need not survive restarts?", "url": "https://kubernetes.io/docs/concepts/storage/ephemeral-volumes/", "contains": "stored persistently across restarts"}
+{"q": "How do I take a point-in-time copy of a volume?", "url": "https://kubernetes.io/docs/concepts/storage/volume-snapshots/", "contains": "represents a snapshot of a volume"}
+{"q": "Is it safe to put a database password in a ConfigMap?", "url": "https://kubernetes.io/docs/concepts/configuration/configmap/", "contains": "does not provide secrecy or encryption"}
+{"q": "Where should API tokens and passwords be kept?", "url": "https://kubernetes.io/docs/concepts/configuration/secret/", "contains": "small amount of sensitive data"}
+{"q": "What is the difference between a resource request and a limit?", "url": "https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/", "contains": "to decide which node to place the Pod on"}
+{"q": "How can a node keep certain Pods away?", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/", "contains": "allow a node to repel a set of pods"}
+{"q": "How do I make a Pod run only on particular nodes?", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/", "contains": "_restricted_ to run on particular"}
+{"q": "What happens when an important Pod cannot be scheduled?", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/", "contains": "preempt (evict) lower priority Pods"}
+{"q": "What does the kubelet do when a node runs low on memory?", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/", "contains": "proactively fail one or more pods"}
+{"q": "Which component chooses a node for a new Pod?", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/", "contains": "watches for newly created Pods that have no Node assigned"}
+{"q": "How do I spread replicas across zones for availability?", "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/", "contains": "failure-domains such as regions, zones"}
+{"q": "What identity does a process in a Pod use to authenticate?", "url": "https://kubernetes.io/docs/concepts/security/service-accounts/", "contains": "type of non-human account"}
+{"q": "What are the three Pod Security Standards policies?", "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/", "contains": "three different _policies_"}
+{"q": "How does Kubernetes enforce pod security levels out of the box?", "url": "https://kubernetes.io/docs/concepts/security/pod-security-admission/", "contains": "to enforce the Pod Security Standards"}
+{"q": "How can permissions lead to privilege escalation and how should I avoid it?", "url": "https://kubernetes.io/docs/concepts/security/rbac-good-practices/", "contains": "areas where privilege escalation could occur"}
+{"q": "How do I stop one team using up the whole cluster?", "url": "https://kubernetes.io/docs/concepts/policy/resource-quotas/", "contains": "limit aggregate resource consumption"}
+{"q": "How much CPU can a container use if nothing restricts it?", "url": "https://kubernetes.io/docs/concepts/policy/limit-range/", "contains": "containers run with unbounded"}
+{"q": "Can a node be a virtual machine?", "url": "https://kubernetes.io/docs/concepts/architecture/nodes/", "contains": "A node may be a virtual or physical machine"}
+{"q": "What is a control loop?", "url": "https://kubernetes.io/docs/concepts/architecture/controller/", "contains": "non-terminating loop that regulates the state"}
+{"q": "How do nodes send heartbeats to the API server?", "url": "https://kubernetes.io/docs/concepts/architecture/leases/", "contains": "communicate kubelet node heartbeats"}
+{"q": "What gets cleaned up automatically in a cluster?", "url": "https://kubernetes.io/docs/concepts/architecture/garbage-collection/", "contains": "Objects without owner references"}
+{"q": "How can I isolate groups of resources in one cluster?", "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/", "contains": "isolating groups of resources within a single cluster"}
+{"q": "How do I tag objects so I can select them later?", "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/", "contains": "identifying attributes of objects"}
+{"q": "Where do I attach extra metadata that tools read but selectors ignore?", "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/", "contains": "arbitrary non-identifying metadata"}
+{"q": "How can I run cleanup before an object is deleted?", "url": "https://kubernetes.io/docs/concepts/overview/working-with-objects/finalizers/", "contains": "perform specific cleanup tasks before deleting"}
+{"q": "What parts make up a cluster?", "url": "https://kubernetes.io/docs/concepts/overview/components/", "contains": "consists of a control plane and one or more worker nodes"}
+{"q": "Where should a containerised app write its logs?", "url": "https://kubernetes.io/docs/concepts/cluster-administration/logging/", "contains": "writing to standard output and standard error"}
+{"q": "How can I encode an operations person's knowledge into the cluster?", "url": "https://kubernetes.io/docs/concepts/extend-kubernetes/operator/", "contains": "aims to capture the key aim of a human operator"}

@@ -130,6 +130,7 @@ def evaluate(path: str = "eval/questions.jsonl", k: int = 5) -> None:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # the docs have characters cp1252 lacks
     command, *args = sys.argv[1:] or ["help"]
     if command == "ingest":
         ingest()

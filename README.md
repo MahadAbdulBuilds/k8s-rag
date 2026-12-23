@@ -2,7 +2,19 @@
 
 Ask a question about Kubernetes and get an answer taken from the official docs, with links to the pages it came from.
 
-This is the first version: plain vector search over the Concepts section. I have not measured how often it finds the right passage yet. That comes next, followed by keyword search, a re-ranker and different chunk sizes, each scored against the same questions.
+This is the first version: plain vector search over the Concepts section. Keyword search, a re-ranker and different chunk sizes come next, each scored against the same questions.
+
+## Results
+
+I wrote 50 questions, each with a phrase that answers it, and checked whether the top five chunks contain that phrase.
+
+| Version | Right passage in top 5 | Right page in top 5 |
+|---|---|---|
+| Vector search, 1,500 character chunks | 44% (22/50) | 56% (28/50) |
+
+That is a weak start. The questions avoid the docs' own wording on purpose, so "How do I run an agent on every node?" has to find DaemonSet without naming it. One flaw I already know about: a `#` comment inside a code block is treated as a heading, which cuts some examples in two.
+
+Measured on 3,012 chunks from `kubernetes/website` at commit `1f2ee10`. Run it with `python rag.py eval`.
 
 ## How it works
 

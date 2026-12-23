@@ -13,6 +13,11 @@ class ChunkTests(unittest.TestCase):
         self.assertEqual(chunks, ["a" * 60, "b" * 60])
 
 
+    def test_code_blocks_are_not_split(self):
+        code = "```bash\n# install\n\nkubectl apply -f x\n```"
+        self.assertEqual(chunk(code, limit=10), [code])
+
+
 class UrlTests(unittest.TestCase):
     def test_pages_and_index_pages(self):
         base = "https://kubernetes.io/docs/concepts/"

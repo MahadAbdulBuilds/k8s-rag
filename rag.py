@@ -18,10 +18,31 @@ def page_url(rel: str) -> str:
     return "https://kubernetes.io/docs/concepts/" + (path + "/" if path else "")
 
 
-def chunk(markdown: str, limit: int = CHUNK_CHARS) -> list[str]:
-    """Split on headings, then pack paragraphs up to `limit` characters.
+def blocks(markdown: str):
+    """Yield paragraphs, headings and fenced code blocks. A code block is never cut here."""
+    lines, fence = [], None
+    for line in markdown.split("\n"):
+        mark = re.match(r"\s*(`{3,}|~{3,})", line)
+        if fence:
+            if mark and mark[1].startswith(fence) and line.strip() == mark[1]:
+                fence = None
+        elif mark:
+            fence = mark[1]
+        elif not line.strip() or re.match(r"#{1,4} ", line):
+            if lines:
+                yield "\n".join(lines)
+            lines = []
+            if not line.strip():
+                continue
+        lines.append(line)
+    if lines:
+        yield "\n".join(lines)
 
-    A single paragraph longer than the limit is kept whole.
+
+def chunk(markdown: str, limit: int = CHUNK_CHARS) -> list[str]:
+    """Start a new chunk at each heading, or when the next block would pass `limit`.
+
+    A single block longer than the limit is kept whole.
     """
     title = ""
     front = re.match(r"---\n(.*?)\n---\n", markdown, re.S)
@@ -31,16 +52,15 @@ def chunk(markdown: str, limit: int = CHUNK_CHARS) -> list[str]:
         markdown = markdown[front.end():]
     markdown = re.sub(r"<!--.*?-->", "", markdown, flags=re.S)
 
-    chunks = []
-    for section in re.split(r"(?m)^(?=#{1,4} )", markdown):
-        current = ""
-        for para in re.split(r"\n\s*\n", section.strip()):
-            if current and len(current) + len(para) > limit:
-                chunks.append(current)
-                current = ""
-            current = f"{current}\n\n{para}".strip()
-        if current:
+    chunks, current = [], ""
+    for block in blocks(markdown):
+        heading = re.match(r"#{1,4} ", block)
+        if current and (heading or len(current) + len(block) > limit):
             chunks.append(current)
+            current = ""
+        current = f"{current}\n\n{block}".strip("\n")
+    if current:
+        chunks.append(current)
     return [f"{title}\n\n{c}".strip() for c in chunks]
 
 

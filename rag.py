@@ -11,6 +11,7 @@ DOCS = Path("data/website/content/en/docs/concepts")
 DB = os.getenv("DATABASE_URL", "postgresql://rag:rag@localhost:5433/rag")
 MODEL = "BAAI/bge-small-en-v1.5"
 CHUNK_CHARS = 1500
+MIN_CHARS = 200
 
 
 def page_url(rel: str) -> str:
@@ -69,7 +70,7 @@ def split_block(block: str, limit: int) -> list[str]:
     return [f"{opener}{p}{closer}" for p in pieces]
 
 
-def chunk(markdown: str, limit: int = CHUNK_CHARS) -> list[str]:
+def chunk(markdown: str, limit: int = CHUNK_CHARS, min_chars: int = MIN_CHARS) -> list[str]:
     """Start a new chunk at each heading, or when the next block would pass `limit`.
     """
     title = ""
@@ -89,6 +90,16 @@ def chunk(markdown: str, limit: int = CHUNK_CHARS) -> list[str]:
         current = f"{current}\n\n{block}".strip("\n")
     if current:
         chunks.append(current)
+
+    # A lone heading or one-liner says little on its own, so join it to a neighbour if it fits.
+    merged = []
+    for c in chunks:
+        small = merged and min(len(merged[-1]), len(c)) < min_chars
+        if small and len(merged[-1]) + len(c) + 2 <= limit:
+            merged[-1] += "\n\n" + c
+        else:
+            merged.append(c)
+    chunks = merged
     return [f"{title}\n\n{c}".strip() for c in chunks]
 
 

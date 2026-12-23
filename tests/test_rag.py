@@ -5,12 +5,15 @@ from rag import chunk, is_hit, page_url
 
 class ChunkTests(unittest.TestCase):
     def test_title_is_added_and_comments_removed(self):
-        chunks = chunk('---\ntitle: "Pods"\n---\n<!-- overview -->\nA pod.\n\n## Use\n\nText.\n')
+        chunks = chunk('---\ntitle: "Pods"\n---\n<!-- overview -->\nA pod.\n\n## Use\n\nText.\n', min_chars=0)
         self.assertEqual(chunks, ["Pods\n\nA pod.", "Pods\n\n## Use\n\nText."])
 
     def test_long_sections_are_split_between_paragraphs(self):
         chunks = chunk("a" * 60 + "\n\n" + "b" * 60, limit=100)
         self.assertEqual(chunks, ["a" * 60, "b" * 60])
+
+    def test_tiny_chunks_join_a_neighbour(self):
+        self.assertEqual(chunk("## A\n\n## B\n\nText."), ["## A\n\n## B\n\nText."])
 
     def test_code_blocks_are_not_split(self):
         code = "```bash\n# install\n\nkubectl apply -f x\n```"
